@@ -14,7 +14,7 @@ const number = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 const day = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeZone: 'UTC' });
 const demo = new URLSearchParams(location.search).get('demo') === '1';
 const databaseName = demo ? 'FrameKit-demo' : 'FrameKit-inventory';
-const themes = { dark: '#111313', light: '#f4f6f2', night: '#100406' };
+const themes = { dark: '#111313', light: '#f4f6f2', night: '#070000' };
 const maxPrice = 99999999999;
 const maxRecords = 20000;
 const samples = [
@@ -241,13 +241,22 @@ async function changeData(change, message, errorOutput = tell) {
   }
 }
 
+let dayTheme = 'dark';
+try { if (localStorage.getItem('framekit-day-theme') === 'light') dayTheme = 'light'; } catch { /* Optional display preference. */ }
+
 function setTheme(theme) {
+  if (theme !== 'night') dayTheme = theme;
+  $('night-toggle').setAttribute('aria-pressed', String(theme === 'night'));
+  $('night-settings').hidden = theme !== 'night';
   document.documentElement.dataset.theme = theme;
   document.querySelector('meta[name="theme-color"]').content = themes[theme];
   for (const button of $('themes').children) {
     button.setAttribute('aria-pressed', String(button.dataset.themeChoice === theme));
   }
-  try { localStorage.setItem('framekit-theme', theme); } catch { /* Optional display preference. */ }
+  try {
+    localStorage.setItem('framekit-theme', theme);
+    localStorage.setItem('framekit-day-theme', dayTheme);
+  } catch { /* Optional display preference. */ }
 }
 
 function setView(id) {
@@ -310,6 +319,20 @@ $('themes').addEventListener('click', e => {
 let savedTheme;
 try { savedTheme = localStorage.getItem('framekit-theme'); } catch { /* Use default. */ }
 setTheme(Object.hasOwn(themes, savedTheme) ? savedTheme : 'dark');
+$('night-toggle').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'night' ? dayTheme : 'night'));
+const nightLevel = $('night-level');
+function setNightLevel() {
+  const value = nightLevel.value + '%';
+  document.documentElement.style.setProperty('--night-level', value);
+  $('night-level-label').textContent = value;
+  try { localStorage.setItem('framekit-night-level', nightLevel.value); } catch { /* Optional display preference. */ }
+}
+try {
+  const prior = localStorage.getItem('framekit-night-level');
+  if (prior !== null && Number(prior) >= 55 && Number(prior) <= 100) nightLevel.value = prior;
+} catch { /* Use default. */ }
+nightLevel.addEventListener('input', setNightLevel);
+setNightLevel();
 if (demo) {
   $('mode-label').textContent = 'Beispielinventar';
   $('demo-link').href = './';

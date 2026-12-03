@@ -8,15 +8,27 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=2">
+  <script>
+    try {
+      const mode = localStorage.getItem('framekit-theme');
+      if (['light', 'dark', 'night'].includes(mode)) document.documentElement.dataset.theme = mode;
+      const level = Number(localStorage.getItem('framekit-night-level'));
+      if (level >= 55 && level <= 100) document.documentElement.style.setProperty('--night-level', level + '%');
+      if (mode === 'night') document.querySelector('meta[name="theme-color"]').content = '#070000';
+    } catch { /* Use default. */ }
+  </script>
+  <link rel="stylesheet" href="./style.css?v=3">
   <title>FrameKit</title>
-  <script src="./app.js?v=2" defer></script>
+  <script src="./app.js?v=3" defer></script>
   <script src="./astronomy.min.js" defer></script>
-  <script src="./sky-math.js" defer></script>
-  <script src="./sky.js" defer></script>
+  <script src="./sky-math.js?v=3" defer></script>
+  <script src="./sky.js?v=3" defer></script>
+  <script src="./photo-tools.js" defer></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <filter id="night-camera" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".16 .4 .06 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter>
+    <filter id="night-map" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="-.27 -.51 -.09 0 .87  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter>
     <symbol id="aperture" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m14.3 3.3 3.2 8.7m2.8-4.5-6 7.8m6 .9-9.4-1M9.7 20.7 6.5 12m-2.8 4.5 6-7.8m-6-.9 9.4 1"/></symbol>
     <symbol id="camera" viewBox="0 0 24 24"><path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
     <symbol id="kit" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 11h18m-11 0v3h4v-3"/></symbol>
@@ -35,7 +47,7 @@
   <div class="shell">
     <header class="masthead">
       <a class="brand" href="./" aria-label="FrameKit Startseite"><span class="brand-icon"><svg><use href="#aperture"/></svg></span><span>Frame<span class="accent">Kit</span></span></a>
-      <span class="local"><i></i><span id="mode-label">Lokal gespeichert</span></span>
+      <div class="mast-actions"><span class="local"><i></i><span id="mode-label">Lokal gespeichert</span></span><button type="button" id="night-toggle" class="icon-button" aria-label="Nachtmodus" aria-pressed="false"><svg aria-hidden="true"><use href="#sky-icon"/></svg></button></div>
     </header>
     <main>
       <section id="inventory" class="view">
@@ -65,24 +77,96 @@
       </section>
       <section id="toolbox" class="view" hidden>
         <div class="page-title"><div><h1>Foto<em>werkzeuge</em></h1><p>Für die Planung deiner Aufnahmen.</p></div></div>
-        <article class="panel crop">
-          <span class="tile-icon"><svg><use href="#aperture"/></svg></span>
-          <h2>Crop-Rechner</h2><p>Vergleiche den Bildwinkel einer Brennweite auf zwei Sensorformaten.</p>
+        <div class="tool-grid">
+        <details class="tool-group panel" id="tool-crop" open>
+          <summary><span class="tile-icon"><svg aria-hidden="true"><use href="#aperture"/></svg></span><span><strong>Crop-Rechner</strong><small>Gleicher Bildwinkel auf zwei Sensorformaten</small></span><svg class="tool-chevron" aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <div class="tool-body">
           <div class="form-grid">
             <label>Brennweite in mm<input id="focal" type="text" inputmode="decimal" value="35"></label>
             <label>Ausgangssensor<select id="sensor-from"></select></label>
             <label>Zielsensor<select id="sensor-to"></select></label>
           </div>
           <div class="crop-result"><span>Gleicher Bildwinkel am Zielsensor</span><strong id="crop-result">–</strong><small id="full-frame"></small></div>
-        </article>
-        <article class="panel crop">
-          <h2>ND-Filter und Belichtungszeit</h2><p>Berechne die Zeit mit Filter aus deiner Messung ohne Filter.</p>
-          <div class="form-grid">
-            <label>Zeit ohne Filter (s oder 1/125)<input id="nd-time" type="text" value="1/125"></label>
-            <label>Filter in Blendenstufen<input id="nd-stops" type="text" inputmode="decimal" value="10"></label>
           </div>
-          <div class="crop-result"><span>Mit ND-Filter</span><strong id="nd-result">–</strong></div>
-        </article>
+        </details>
+        <details class="tool-group panel" id="tool-optics">
+          <summary><span class="tile-icon"><svg aria-hidden="true"><use href="#aperture"/></svg></span><span><strong>Schärfe & Bildausschnitt</strong><small>Schärfentiefe, Hyperfokaldistanz und Bildwinkel</small></span><svg class="tool-chevron" aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <div class="tool-body">
+            <div class="form-grid">
+              <label>Sensor<select id="photo-format"></select></label>
+              <label>Brennweite in mm<input id="photo-focal" type="text" inputmode="decimal" value="35"></label>
+              <label>Blende f/<input id="photo-aperture" type="text" inputmode="decimal" value="8"></label>
+              <label>Fokusabstand in m<input id="photo-distance" type="text" inputmode="decimal" value="5"></label>
+              <label>Zerstreuungskreis in mm<input id="photo-coc" type="text" inputmode="decimal" value="0,03"></label>
+              <label>Bildformat<select id="photo-orientation"><option value="landscape">Querformat</option><option value="portrait">Hochformat</option></select></label>
+            </div>
+            <dl class="tool-readouts">
+              <div><dt>Schärfebereich</dt><dd id="dof-range">–</dd></div>
+              <div><dt>Hyperfokaldistanz</dt><dd id="dof-hyper">–</dd></div>
+              <div><dt>Bildwinkel H × V</dt><dd id="fov-angle">–</dd></div>
+              <div><dt>Bildausschnitt am Motiv</dt><dd id="fov-area">–</dd></div>
+            </dl>
+            <p class="sky-note" id="dof-note">Das Modell nutzt eine idealisierte Optik. Je kleiner der Zerstreuungskreis, desto strenger das Schärfekriterium.</p>
+          </div>
+        </details>
+        <details class="tool-group panel" id="tool-exposure">
+          <summary><span class="tile-icon"><svg aria-hidden="true"><use href="#filter"/></svg></span><span><strong>Belichtung</strong><small>ND-Filter und Wechsel von Blende oder ISO</small></span><svg class="tool-chevron" aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <div class="tool-body">
+            <h2>ND-Filter</h2>
+            <div class="form-grid">
+              <label>Zeit ohne Filter (s oder 1/125)<input id="nd-time" type="text" value="1/125"></label>
+              <label>Filter in Blendenstufen<input id="nd-stops" type="text" inputmode="decimal" value="10"></label>
+            </div>
+            <div class="crop-result"><span>Mit ND-Filter</span><strong id="nd-result">–</strong><button class="secondary inline" type="button" id="nd-to-timer">Zum Timer</button></div>
+            <h2 class="tool-subhead">Gleiche Bildhelligkeit</h2>
+            <div class="form-grid">
+              <label>Gemessene Belichtungszeit<input id="ev-time" type="text" value="1/125"></label>
+              <label>Belichtungskorrektur in EV<input id="ev-comp" type="text" inputmode="decimal" value="0"></label>
+              <label>Blende bisher f/<input id="ev-aperture-old" type="text" inputmode="decimal" value="4"></label>
+              <label>Blende neu f/<input id="ev-aperture-new" type="text" inputmode="decimal" value="8"></label>
+              <label>ISO bisher<input id="ev-iso-old" type="text" inputmode="numeric" value="100"></label>
+              <label>ISO neu<input id="ev-iso-new" type="text" inputmode="numeric" value="100"></label>
+            </div>
+            <dl class="tool-readouts"><div><dt>Neue Belichtungszeit</dt><dd id="ev-result">–</dd></div><div><dt>Lichtwert bei ISO 100</dt><dd id="ev-value">–</dd></div></dl>
+          </div>
+        </details>
+        <details class="tool-group panel" id="tool-stars">
+          <summary><span class="tile-icon"><svg aria-hidden="true"><use href="#sky-icon"/></svg></span><span><strong>Scharfe Sterne</strong><small>Belichtungsgrenze ohne Nachführung</small></span><svg class="tool-chevron" aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <div class="tool-body">
+            <div class="form-grid">
+              <label>Sensor<select id="stars-format"></select></label>
+              <label>Brennweite in mm<input id="stars-focal" type="text" inputmode="decimal" value="24"></label>
+              <label>Auflösung in Megapixel<input id="stars-mp" type="text" inputmode="decimal" value="24"></label>
+              <label>Deklination in Grad<input id="stars-dec" type="text" inputmode="decimal" value="0"></label>
+              <label>Erlaubte Bewegung in Pixeln<input id="stars-pixel" type="text" inputmode="decimal" value="2"></label>
+            </div>
+            <div class="crop-result"><span>Richtwert nahe der Bildmitte</span><strong id="stars-result">–</strong><button class="secondary inline" type="button" id="stars-to-timer">Zum Timer</button></div>
+            <p class="sky-note">0° ist ein konservativer Startwert. Bei einem weiten Bildwinkel zählt die Deklination des Sterns im Bild, der am nächsten am Himmelsäquator liegt.</p>
+          </div>
+        </details>
+        <details class="tool-group panel" id="tool-timelapse">
+          <summary><span class="tile-icon"><svg aria-hidden="true"><use href="#camera"/></svg></span><span><strong>Zeitraffer</strong><small>Bildzahl, Intervall und Speicherbedarf</small></span><svg class="tool-chevron" aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <div class="tool-body">
+            <div class="form-grid">
+              <label>Cliplänge in s<input id="lapse-duration" type="text" inputmode="decimal" value="10"></label>
+              <label>Bilder pro Sekunde<input id="lapse-fps" type="text" inputmode="decimal" value="25"></label>
+              <label>Aufnahmezeit in min<input id="lapse-capture" type="text" inputmode="decimal" value="30"></label>
+              <label>Dateigröße je Foto in MB<input id="lapse-size" type="text" inputmode="decimal" value="35"></label>
+            </div>
+            <dl class="tool-readouts"><div><dt>Einzelbilder</dt><dd id="lapse-frames">–</dd></div><div><dt>Intervall von Bildstart zu Bildstart</dt><dd id="lapse-interval">–</dd></div><div><dt>Speicherbedarf</dt><dd id="lapse-storage">–</dd></div></dl>
+            <p class="sky-note">Belichtung und Schreibzeit müssen zusammen kürzer als das Intervall sein.</p>
+          </div>
+        </details>
+        <details class="tool-group panel" id="tool-timer">
+          <summary><span class="tile-icon"><svg aria-hidden="true"><use href="#settings"/></svg></span><span><strong>Belichtungstimer</strong><small>Countdown für Langzeitbelichtungen</small></span><svg class="tool-chevron" aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <div class="tool-body">
+            <div class="form-grid"><label>Zeit in Sekunden oder mm:ss<input id="timer-length" type="text" value="30"></label></div>
+            <div class="timer-display" id="timer-display">00:30</div>
+            <div class="actions"><button id="timer-start" class="primary" type="button">Start</button><button id="timer-reset" class="secondary" type="button">Zurücksetzen</button></div>
+            <p class="sky-note" id="timer-status" role="status">Für das Tonsignal FrameKit im Vordergrund lassen.</p>
+          </div>
+        </details>
+        </div>
       </section>
       <section id="sky-view" class="view" hidden>
         <div class="page-title"><div><h1>Himmels<em>planer</em></h1><p>Sonnenlicht, Mond und Sterne für deinen Aufnahmeort.</p></div></div>
@@ -96,6 +180,20 @@
           </div>
           <div class="sky-meta"><p id="sky-where" role="status">Beispielort Berlin</p><button id="sky-now" class="secondary" type="button">Jetzt</button></div>
           <p id="sky-error" class="form-error" role="alert"></p>
+          <details class="shot-plans" id="shot-plans">
+            <summary><span>Aufnahmepläne</span><span class="shot-count" id="shot-count"></span></summary>
+            <p class="sky-note">Ort, Zeit und Notizen lokal speichern und später wieder aufrufen.</p>
+            <form id="shot-form">
+              <div class="form-grid">
+                <label>Name<input name="title" maxlength="70" required placeholder="z. B. Mond über dem See"></label>
+                <label>Notiz<input name="note" maxlength="250" placeholder="z. B. 85 mm, Stativ"></label>
+              </div>
+              <button type="submit" class="secondary" id="shot-save">Aktuelle Planung speichern</button>
+              <button type="button" class="secondary" id="shot-cancel" hidden>Abbrechen</button>
+            </form>
+            <p id="shot-status" class="sky-note" role="status"></p>
+            <div id="shot-list"></div>
+          </details>
         </article>
         <div id="sky-modes" class="sky-modes" aria-label="Ansicht im Himmelsplaner">
           <button type="button" class="secondary" data-sky="sky-path" aria-pressed="true">Verlauf</button>
@@ -109,11 +207,20 @@
             <article class="panel sky-panel">
               <div class="section-title sky-plot-header"><h2>Tagesverlauf</h2><label>Planet <select id="sky-planet"><option value="">Keiner</option></select></label></div>
               <svg id="sky-plot" viewBox="0 0 640 245" role="img" aria-label="Höhenwinkel über den gewählten Tag"></svg>
+              <div class="time-scrubber">
+                <label for="sky-scrub">Zeit am gewählten Tag <output id="sky-scrub-label"></output></label>
+                <input id="sky-scrub" type="range" min="0" max="1439" value="0">
+              </div>
               <div class="sky-legend" id="sky-legend"></div>
               <div id="sky-times"></div>
               <p id="sky-twilight" class="sky-note"></p>
               <button id="sky-compass" class="secondary" type="button" aria-pressed="false">Kompass aktivieren</button>
               <p id="sky-compass-status" class="sky-note" role="status"></p>
+            </article>
+            <article class="panel sky-panel">
+              <h2>Gutes Licht</h2>
+              <div id="sky-windows"></div>
+              <p class="sky-note">Goldene Stunde −4° bis +6°. Blaue Stunde −6° bis −4°. Für die Milchstraße gilt das Galaktische Zentrum als Referenz.</p>
             </article>
           </section>
           <section id="sky-shadow" class="sky-pane" hidden>
@@ -166,7 +273,9 @@
       </section>
       <section id="settings-view" class="view" hidden>
         <div class="page-title"><div><h1>Ein<em>stellungen</em></h1><p>Darstellung und lokale Daten.</p></div></div>
-        <article class="panel"><h2>Erscheinungsbild</h2><div id="themes" class="theme-options"><button data-theme-choice="light">Hell</button><button data-theme-choice="dark">Dunkel</button><button data-theme-choice="night">Nacht</button></div></article>
+        <article class="panel"><h2>Erscheinungsbild</h2><div id="themes" class="theme-options"><button data-theme-choice="light">Hell</button><button data-theme-choice="dark">Dunkel</button><button data-theme-choice="night">Nacht</button></div>
+          <div id="night-settings" class="night-settings" hidden><label for="night-level">Rotlicht <output id="night-level-label"></output></label><input id="night-level" type="range" min="55" max="100" step="5" value="90"></div>
+        </article>
         <article class="panel"><h2>Datensicherung</h2><p id="backup-help">Dein Inventar liegt in der lokalen Datenbank auf diesem Gerät.</p><div class="actions"><button id="export" class="secondary">JSON exportieren</button><button id="import" class="secondary">JSON importieren</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div></article>
         <article class="panel"><h2>Beispielinventar</h2><p>Eine Testansicht mit fiktiven Käufen und eigener Datenbank.</p><a id="demo-link" class="secondary inline" href="?demo=1">Demo öffnen</a></article>
       </section>

@@ -1,8 +1,8 @@
 'use strict';
 
-const cacheName = 'framekit-shell-v2';
-const shell = ['./', './index.html', './style.css?v=2', './app.js?v=2', './manifest.webmanifest',
-  './icon-192.png', './icon-512.png', './astronomy.min.js', './sky-math.js', './sky.js', './constellations.json'];
+const cacheName = 'framekit-shell-v3';
+const shell = ['./', './index.html', './style.css?v=3', './app.js?v=3', './manifest.webmanifest',
+  './icon-192.png', './icon-512.png', './astronomy.min.js', './sky-math.js?v=3', './sky.js?v=3', './photo-tools.js', './constellations.json'];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {

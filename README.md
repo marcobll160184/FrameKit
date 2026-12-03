@@ -32,7 +32,14 @@ Datensicherungen enthalten die eingegebenen Inventardaten im Klartext. Daten bei
 - **Sterne & AR** zeigt Sternbilder im manuellen Himmel und über dem Kamerabild mit Kompassfreigabe. Die AR-Ausrichtung ist näherungsweise. Bildwinkel und Richtung sind korrigierbar. Kamera und GPS starten erst nach Antippen der jeweiligen Schaltfläche.
 - **Werkzeuge** enthält den Crop-Rechner und den ND-Belichtungsrechner.
 
-Astronomische Berechnungen mit [Astronomy Engine 2.1.19](https://github.com/cosinekitty/astronomy) ([MIT-Lizenz](astronomy-LICENSE.txt)). Sternbildlinien und Namen aus [d3-celestial](https://github.com/ofrohn/d3-celestial/tree/master/data), zusammengestellt in `constellations.json` ([BSD-Lizenz](celestial-LICENSE.txt)). Kartenmaterial © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright).
+- **Gutes Licht** zeigt goldene und blaue Stunde, mondlose Dunkelheit und das Galaktische Zentrum. Mit dem Zeitregler und den Zeitfenstern springst du direkt zu einer Aufnahmezeit.
+- **Aufnahmepläne** speichern Orte, Zeitpunkte und Notizen in einer lokalen IndexedDB. Beispielansicht und eigenes Inventar haben jeweils eigene Pläne.
+- **Schärfe & Bildausschnitt** berechnet Nah-/Fernpunkt, Hyperfokaldistanz, Bildwinkel und Motivfläche. Der Stern-Rechner schätzt die Belichtungsgrenze anhand Pixelgröße, Deklination und zulässiger Bewegung. Dazu kommen Belichtungsumrechnung, Zeitraffer und Countdown.
+- **Rotlicht** ist über das Mondsymbol erreichbar. Die Stufe unter Einstellungen ändert die Farben und die Darstellung von Kamera und Karte innerhalb von FrameKit.
+
+Als funktionale Referenz diente der [PhotoPills User Guide](https://www.photopills.com/user-guide). Nicht alle Algorithmen oder Definitionen sind identisch.
+
+Astronomische Berechnungen mit [Astronomy Engine 2.1.19](https://github.com/cosinekitty/astronomy) ([MIT-Lizenz](astronomy-LICENSE.txt)). Sternbildlinien und Namen aus [d3-celestial](https://github.com/ofrohn/d3-celestial/tree/master/data), zusammengestellt in `constellations.json` ([BSD-Lizenz](celestial-LICENSE.txt)). Position des galaktischen Zentrums nach [NASA Science](https://science.nasa.gov/asset/hubble/compass-and-scale-image-for-milky-way-center/). Kartenmaterial © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright).
 
 ## GitHub Pages
 

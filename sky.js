@@ -19,6 +19,7 @@
   let mode = 'sky-path';
   let active = false;
   let liveTime = true;
+  let chosenInstant;
   let source = 'Beispielort Berlin';
   let data;
   let chartKey;
@@ -65,17 +66,21 @@
   }
 
   const pad = number => String(number).padStart(2, '0');
+  function setMoment(moment, live = false) {
+    liveTime = live;
+    chosenInstant = live ? undefined : moment;
+    ui('sky-date').value = [moment.getFullYear(), pad(moment.getMonth() + 1), pad(moment.getDate())].join('-');
+    ui('sky-time').value = pad(moment.getHours()) + ':' + pad(moment.getMinutes());
+  }
+
   function setNow() {
-    liveTime = true;
-    const now = new Date();
-    ui('sky-date').value = [now.getFullYear(), pad(now.getMonth() + 1), pad(now.getDate())].join('-');
-    ui('sky-time').value = pad(now.getHours()) + ':' + pad(now.getMinutes());
+    setMoment(new Date(), true);
   }
 
   function readLocation() {
     const latitude = numeric(ui('sky-lat').value), longitude = numeric(ui('sky-lon').value);
     const date = ui('sky-date').value, time = ui('sky-time').value;
-    const moment = date && time ? new Date(date + 'T' + time) : null;
+    const moment = chosenInstant ?? (date && time ? new Date(date + 'T' + time) : null);
     if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) {
       throw new Error('Breitengrad zwischen −90 und 90 und Längengrad zwischen −180 und 180 eingeben.');
     }
@@ -127,13 +132,40 @@
         }
         return row;
       }));
+      renderWindows(m.lightWindows(start, end, place), end);
       ui('sky-twilight').textContent = [[-6, 'Bürgerliche'], [-12, 'Nautische'], [-18, 'Astronomische']]
         .map(([alt, name]) => name + ' Dämmerung ' + m.twilight(start, end, place, alt).map(time => time ? clock.format(time) : '–').join(' / '))
         .join(' · ');
     }
+    ui('sky-scrub').max = Math.round((end - start) / 60000) - 1;
+    ui('sky-scrub').value = Math.floor((moment - start) / 60000);
+    ui('sky-scrub-label').textContent = clock.format(moment);
+    ui('sky-scrub').setAttribute('aria-valuetext', clock.format(moment));
     const x = 56 + 562 * ((moment - start) / (end - start));
     ui('sky-plot').querySelector('[data-moment]').setAttribute('transform', 'translate(' + x + ',0)');
     renderCompass();
+  }
+
+  function renderWindows(windows, end) {
+    const labels = [['golden', 'Goldene Stunde'], ['blue', 'Blaue Stunde'], ['dark', 'Dunkel ohne Mond'], ['milky', 'Milchstraßenzentrum']];
+    ui('sky-windows').replaceChildren(...labels.map(([key, title]) => {
+      const row = html('div', undefined, 'window-row');
+      row.append(html('strong', title));
+      const times = html('div', undefined, 'window-times');
+      for (const [from, to] of windows[key]) {
+        const button = html('button', clock.format(from) + '–' + (to === +end ? '24:00' : clock.format(to)));
+        button.type = 'button';
+        button.setAttribute('aria-label', title + ' um ' + button.textContent + ' planen');
+        button.addEventListener('click', () => {
+          setMoment(new Date(Math.floor((from + to) / 120000) * 60000));
+          render();
+        });
+        times.append(button);
+      }
+      if (!times.childElementCount) times.append(html('small', 'Kein Zeitfenster'));
+      row.append(times);
+      return row;
+    }));
   }
 
   function renderChart(bodies, start, end, place) {
@@ -294,7 +326,17 @@
       const date = html('time', shortDate.format(event.date) + ' · ' + clock.format(event.date));
       date.dateTime = event.date.toISOString();
       body.append(html('strong', event.title), html('small', event.detail || event.type));
-      row.append(body, date);
+      const jump = html('button', 'Planen');
+      jump.type = 'button';
+      jump.setAttribute('aria-label', event.title + ' am ' + shortDate.format(event.date) + ' planen');
+      jump.addEventListener('click', () => {
+        setMoment(event.date);
+        selectMode('sky-path');
+        ui('sky-path').scrollIntoView({ block: 'start' });
+      });
+      const timing = html('div', undefined, 'event-timing');
+      timing.append(date, jump);
+      row.append(body, timing);
       return row;
     }));
     if (!entries.length) ui('sky-events').append(html('p', 'Keine passenden Ereignisse in diesem Zeitraum.'));
@@ -401,6 +443,8 @@
     }
     if (key !== bodyKey) {
       skyBodies = [...m.bodies].map(([body, name]) => [body, name, m.position(body, moment, place)]);
+      const center = m.galacticCenter(moment, place);
+      if (m.position('Sun', moment, place).altitude < -6) skyBodies.push(['Galactic', 'Milchstraßenzentrum', center]);
       bodyKey = key;
     }
     for (const [body, name, position] of skyBodies) {
@@ -557,6 +601,145 @@
     render();
   }
 
+  // The planner uses its own database so inventory backups keep their existing format.
+  const planForm = ui('shot-form');
+  let plansDb;
+  let planEditing;
+  let planBusy = false;
+  let planRead = 0;
+
+  function openPlans() {
+    plansDb ??= new Promise((resolve, reject) => {
+      const request = indexedDB.open(databaseName + '-plans', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('shots', { keyPath: 'id' });
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    }).catch(error => { plansDb = undefined; throw error; });
+    return plansDb;
+  }
+
+  async function planRequest(mode, operation) {
+    const database = await openPlans();
+    return new Promise((resolve, reject) => {
+      const tx = database.transaction('shots', mode);
+      const request = operation(tx.objectStore('shots'));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+
+  function resetPlanEditor() {
+    planEditing = undefined;
+    planForm.reset();
+    ui('shot-save').textContent = 'Aktuelle Planung speichern';
+    ui('shot-cancel').hidden = true;
+  }
+
+  function usePlan(plan) {
+    setMoment(new Date(plan.instant));
+    setLocation(plan.lat, plan.lon, plan.title);
+  }
+
+  async function changePlan(operation, message) {
+    if (planBusy) return false;
+    planBusy = true;
+    ui('shot-save').disabled = true;
+    try {
+      await planRequest('readwrite', operation);
+      ui('shot-status').textContent = message;
+      return true;
+    } catch {
+      ui('shot-status').textContent = 'Die Änderung konnte nicht gespeichert werden.';
+      return false;
+    } finally {
+      planBusy = false;
+      ui('shot-save').disabled = false;
+    }
+  }
+
+  function planButton(label, action) {
+    const button = html('button', label, 'secondary');
+    button.type = 'button';
+    button.addEventListener('click', action);
+    return button;
+  }
+
+  async function refreshPlans() {
+    const token = ++planRead;
+    try {
+      const plans = await planRequest('readonly', store => store.getAll());
+      if (token !== planRead) return;
+      plans.sort((a, b) => a.instant.localeCompare(b.instant) || a.title.localeCompare(b.title, 'de'));
+      ui('shot-count').textContent = plans.length + (plans.length === 1 ? ' Plan' : ' Pläne');
+      ui('shot-list').replaceChildren(...plans.map(plan => {
+        const card = html('article', undefined, 'shot-card');
+        const date = new Date(plan.instant);
+        const description = shortDate.format(date) + ' · ' + clock.format(date) + ' · ' +
+          plan.lat.toLocaleString('de-DE', { maximumFractionDigits: 4 }) + '°, ' +
+          plan.lon.toLocaleString('de-DE', { maximumFractionDigits: 4 }) + '°';
+        card.append(html('strong', plan.title), html('p', description));
+        if (plan.note) card.append(html('p', plan.note));
+        const actions = html('div', undefined, 'actions');
+        actions.append(
+          planButton('Öffnen', () => {
+            resetPlanEditor();
+            usePlan(plan);
+            ui('shot-status').textContent = 'Plan geladen.';
+            ui('shot-plans').open = false;
+            ui('shot-plans').querySelector('summary').focus();
+          }),
+          planButton('Bearbeiten', () => {
+            usePlan(plan);
+            planEditing = plan.id;
+            planForm.elements.title.value = plan.title;
+            planForm.elements.note.value = plan.note;
+            ui('shot-save').textContent = 'Änderungen speichern';
+            ui('shot-cancel').hidden = false;
+            planForm.elements.title.focus();
+          }),
+          planButton('Löschen', async () => {
+            if (!confirm('Aufnahmeplan „' + plan.title + '“ löschen?')) return;
+            if (await changePlan(store => store.delete(plan.id), 'Plan gelöscht.')) {
+              if (planEditing === plan.id) resetPlanEditor();
+              await refreshPlans();
+            }
+          })
+        );
+        card.append(actions);
+        return card;
+      }));
+      if (!plans.length) ui('shot-list').append(html('p', 'Keine gespeicherten Aufnahmepläne.', 'sky-note'));
+    } catch {
+      ui('shot-status').textContent = 'Aufnahmepläne konnten nicht geladen werden.';
+    }
+  }
+
+  planForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const title = planForm.elements.title.value.trim();
+    const note = planForm.elements.note.value.trim();
+    if (!title) {
+      ui('shot-status').textContent = 'Gib dem Plan einen Namen.';
+      return;
+    }
+    let planning;
+    try { planning = readLocation(); }
+    catch (error) {
+      ui('shot-status').textContent = error.message;
+      return;
+    }
+    const plan = {
+      id: planEditing || crypto.randomUUID(), title, note, instant: planning.moment.toISOString(),
+      lat: planning.place.latitude, lon: planning.place.longitude
+    };
+    if (await changePlan(store => store.put(plan), planEditing ? 'Änderungen gespeichert.' : 'Aufnahmeplan gespeichert.')) {
+      resetPlanEditor();
+      await refreshPlans();
+    }
+  });
+  ui('shot-cancel').addEventListener('click', resetPlanEditor);
+  ui('shot-plans').addEventListener('toggle', () => { if (ui('shot-plans').open) refreshPlans(); });
+
   for (const [body, name] of m.planets) ui('sky-planet').add(new Option(name, body));
   setNow();
   document.addEventListener('framekit:view', event => {
@@ -583,7 +766,10 @@
   }, 30000);
 
   for (const id of controls) ui(id).addEventListener('change', () => {
-    if (id === 'sky-date' || id === 'sky-time') liveTime = false;
+    if (id === 'sky-date' || id === 'sky-time') {
+      liveTime = false;
+      chosenInstant = undefined;
+    }
     else source = 'Manuell gewählter Ort';
     render();
   });
@@ -602,17 +788,26 @@
       ui('sky-error').textContent = 'Standort nicht verfügbar. Koordinaten lassen sich manuell eingeben.';
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
   });
-  ui('sky-modes').addEventListener('click', event => {
-    const button = event.target.closest('[data-sky]');
-    if (!button || mode === button.dataset.sky) return;
+  function selectMode(next) {
+    if (mode === next) { render(); return; }
     if (mode === 'sky-ar') stopCamera();
     if (mode === 'sky-path') stopCompass();
-    mode = button.dataset.sky;
-    for (const entry of ui('sky-modes').children) entry.setAttribute('aria-pressed', String(entry === button));
+    mode = next;
+    for (const entry of ui('sky-modes').children) entry.setAttribute('aria-pressed', String(entry.dataset.sky === mode));
     for (const pane of document.querySelectorAll('.sky-pane')) pane.hidden = pane.id !== mode;
     if (liveTime) setNow();
     render();
     if (mode === 'sky-ar') prepareStars();
+  }
+  ui('sky-modes').addEventListener('click', event => {
+    const button = event.target.closest('[data-sky]');
+    if (button) selectMode(button.dataset.sky);
+  });
+  ui('sky-scrub').addEventListener('input', () => {
+    if (!data) return;
+    const [start] = m.dayRange(data.moment);
+    setMoment(new Date(+start + Number(ui('sky-scrub').value) * 60000));
+    render();
   });
   ui('sky-compass').addEventListener('click', async () => {
     if (compass) { stopCompass(); return; }
@@ -644,16 +839,4 @@
   }).observe(map);
   new ResizeObserver(requestScene).observe(scene);
 
-  function renderND() {
-    const [first, second, extra] = ui('nd-time').value.split('/');
-    const numerator = numeric(first), denominator = second === undefined ? 1 : numeric(second);
-    const base = numerator / denominator;
-    const stops = numeric(ui('nd-stops').value);
-    const seconds = base * 2 ** stops;
-    ui('nd-result').textContent = extra !== undefined || !(numerator > 0 && denominator > 0 && seconds > 0) || !Number.isFinite(seconds) || !(stops >= 0 && stops <= 40) ? '–' :
-      seconds < 1 ? '1/' + display.format(1 / seconds) + ' s' :
-        seconds < 60 ? display.format(seconds) + ' s' : display.format(seconds / 60) + ' min';
-  }
-  for (const id of ['nd-time', 'nd-stops']) ui(id).addEventListener('input', renderND);
-  renderND();
 })();

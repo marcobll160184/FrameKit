@@ -95,6 +95,71 @@ const skyMath = (() => {
     return [width / 2 + dot(vector, basis.right) / depth * focal, height / 2 - dot(vector, basis.up) / depth * focal];
   }
 
+  function starHorizon(ra, dec, date, place, refraction = 'normal') {
+    const time = a.MakeTime(date);
+    const vector = a.VectorFromSphere(new a.Spherical(dec, wrap(ra), 1), time);
+    return a.HorizonFromVector(a.RotateVector(a.Rotation_EQJ_HOR(time, place), vector), refraction);
+  }
+
+  function galacticCenter(date, place, refraction = 'normal') {
+    const spot = starHorizon(266.4168, -29.0078, date, place, refraction);
+    return { azimuth: spot.lon, altitude: spot.lat };
+  }
+
+  function crossings(sample, start, end) {
+    const times = [];
+    let left = +start;
+    let leftValue = sample(dateAt(left));
+    while (left < +end) {
+      const right = Math.min(left + 180000, +end);
+      const rightValue = sample(dateAt(right));
+      if ((rightValue > 0) !== (leftValue > 0)) {
+        let lo = left, hi = right;
+        while (hi - lo > 1000) {
+          const mid = (lo + hi) / 2;
+          if ((sample(dateAt(mid)) > 0) === (leftValue > 0)) lo = mid;
+          else hi = mid;
+        }
+        times.push((lo + hi) / 2);
+      }
+      left = right;
+      leftValue = rightValue;
+    }
+    return times;
+  }
+
+  function lightWindows(start, end, place) {
+    const sun = date => position('Sun', date, place, '').altitude;
+    const moon = date => position('Moon', date, place, '').altitude;
+    const center = date => galacticCenter(date, place, '').altitude;
+    const days = (+end - +start) / day;
+    const edges = [-18, -6, -4, 6].flatMap(threshold => [1, -1].map(direction =>
+      +a.SearchAltitude('Sun', place, direction, start, days, threshold)?.date
+    ));
+    edges.push(...[1, -1].map(direction => +a.SearchAltitude('Moon', place, direction, start, days, -.83)?.date));
+    edges.push(...crossings(center, start, end));
+    const bounds = [+start, ...edges.filter(time => time > +start && time < +end), +end].sort((a, b) => a - b);
+    const windows = { golden: [], blue: [], dark: [], milky: [] };
+    const append = (key, from, to) => {
+      const last = windows[key].at(-1);
+      if (last && last[1] === from) last[1] = to;
+      else windows[key].push([from, to]);
+    };
+    for (let i = 1; i < bounds.length; i++) {
+      const from = bounds[i - 1], to = bounds[i];
+      if (to <= from) continue;
+      const middle = dateAt((from + to) / 2);
+      const altitude = sun(middle);
+      if (altitude >= -4 && altitude <= 6) append('golden', from, to);
+      if (altitude >= -6 && altitude < -4) append('blue', from, to);
+      if (altitude < -18 && moon(middle) < -.83) {
+        append('dark', from, to);
+        if (center(middle) > 0) append('milky', from, to);
+      }
+    }
+    return windows;
+  }
+
   function constellationView(catalog, date, place) {
     const rotation = a.Rotation_EQJ_HOR(date, place);
     const time = a.MakeTime(date);
@@ -164,5 +229,5 @@ const skyMath = (() => {
   }
 
   return { planets, bodies, wrap, dayRange, position, dailyEvents, twilight, shadow, destination, mercator, unproject,
-    direction, viewBasis, deviceBasis, project, constellationView, upcoming };
+    direction, viewBasis, deviceBasis, project, constellationView, galacticCenter, lightWindows, upcoming };
 })();
