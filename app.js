@@ -14,7 +14,7 @@ const number = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 const day = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeZone: 'UTC' });
 const demo = new URLSearchParams(location.search).get('demo') === '1';
 const databaseName = demo ? 'FrameKit-demo' : 'FrameKit-inventory';
-const themes = { dark: '#111313', light: '#f4f6f2', night: '#0e0807' };
+const themes = { dark: '#111313', light: '#f4f6f2', night: '#100406' };
 const maxPrice = 99999999999;
 const maxRecords = 20000;
 const samples = [
@@ -257,6 +257,7 @@ function setView(id) {
     else tab.removeAttribute('aria-current');
   }
   window.scrollTo(0, 0);
+  document.dispatchEvent(new CustomEvent('framekit:view', { detail: id }));
 }
 
 function validatedBackup(data) {

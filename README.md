@@ -1,6 +1,6 @@
 # FrameKit
 
-Deutschsprachige Homescreen-Web-App für Foto-Equipment. Das eigene Inventar und das Beispielinventar liegen in getrennten IndexedDB-Datenbanken. Die statische App hat keine Serverdatenbank und lädt ihre Inhalte und Schriften lokal.
+Deutschsprachige Homescreen-Web-App für Foto-Equipment. Das eigene Inventar und das Beispielinventar liegen in getrennten IndexedDB-Datenbanken. Die statische App hat keine Serverdatenbank. Die Himmelsberechnung läuft auf dem Gerät. Optional geladene Kartenkacheln kommen von OpenStreetMap.
 
 ## Start
 
@@ -23,6 +23,16 @@ python3 -m http.server 8765 --bind 127.0.0.1
 - Hell-, Dunkel- und Nachtmodus sowie ein Rechner für Brennweiten und gängige Crop-Faktoren.
 
 Datensicherungen enthalten die eingegebenen Inventardaten im Klartext. Daten beim Wechsel der Website-Adresse oder des Geräts per Export und Import übertragen.
+
+## Himmel und Fotowerkzeuge
+
+- **Verlauf** zeigt Winkel, aktuelle Positionen, Auf- und Untergänge, Kulmination und Dämmerung für GPS- oder manuell gewählte Koordinaten. Alle Ortszeiten werden in der Gerätezeitzone angezeigt.
+- **Schatten** zeigt Richtung und Länge für senkrechte Objekte auf ebenem Boden. Das Ortsraster funktioniert offline. Die optionale OpenStreetMap-Karte lädt nur Kacheln für den sichtbaren Ausschnitt.
+- **Kalender** berechnet Mondphasen, Mond- und Sonnenfinsternisse sowie scheinbare Planetenannäherungen bis 5°. Die lokale Beurteilung einer Annäherung bezieht sich auf den Zeitpunkt des kleinsten Abstands.
+- **Sterne & AR** zeigt Sternbilder im manuellen Himmel und über dem Kamerabild mit Kompassfreigabe. Die AR-Ausrichtung ist näherungsweise. Bildwinkel und Richtung sind korrigierbar. Kamera und GPS starten erst nach Antippen der jeweiligen Schaltfläche.
+- **Werkzeuge** enthält den Crop-Rechner und den ND-Belichtungsrechner.
+
+Astronomische Berechnungen mit [Astronomy Engine 2.1.19](https://github.com/cosinekitty/astronomy) ([MIT-Lizenz](astronomy-LICENSE.txt)). Sternbildlinien und Namen aus [d3-celestial](https://github.com/ofrohn/d3-celestial/tree/master/data), zusammengestellt in `constellations.json` ([BSD-Lizenz](celestial-LICENSE.txt)). Kartenmaterial © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright).
 
 ## GitHub Pages
 

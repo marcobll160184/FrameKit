@@ -1,10 +1,15 @@
 'use strict';
 
-const cacheName = 'framekit-shell-v1';
-const shell = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const cacheName = 'framekit-shell-v2';
+const shell = ['./', './index.html', './style.css?v=2', './app.js?v=2', './manifest.webmanifest',
+  './icon-192.png', './icon-512.png', './astronomy.min.js', './sky-math.js', './sky.js', './constellations.json'];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)));
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    await cache.addAll(shell.map(path => new Request(new URL(path, self.registration.scope), { cache: 'reload' })));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', event => {
